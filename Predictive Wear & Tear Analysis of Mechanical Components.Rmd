@@ -1,0 +1,182 @@
+---
+title: "project_Fda"
+output:
+  word_document: default
+  html_document: default
+date: "2024-03-11"
+---
+
+```{r}
+# Load libraries
+library(dplyr)
+library(ggplot2)
+library(caret)
+
+# Load data (replace "data.csv" with your actual file path)
+data <- read.csv("/Users/grover/Downloads/ai4i2020.csv")
+data
+```
+```{r}
+# Explore data
+str(data)
+summary(data)
+
+# Feature engineering (example - create power feature)
+#data$power <- data$torque * data$rpm
+
+# Handle categorical features (example - product ID)
+data$product_L <- as.numeric(data$Type == "L")
+data$product_M <- as.numeric(data$Type == "M")
+data$product_H <- as.numeric(data$Type == "H")
+
+```
+```{r}
+# Assuming your data is loaded into a dataframe named "data"
+
+# Calculate temperature difference
+data$temp_diff <- data$Process.temperature..K. - data$Air.temperature..K.
+
+# Identify potential HDF based on temperature difference threshold (8.6 K)
+potential_hdf_temp_diff <- data[data$temp_diff < 8.6, ]
+
+# Identify potential HDF based on low rotational speed threshold (1380 rpm)
+potential_hdf_rpm <- data[data$Rotational.speed..rpm.< 1380, ]
+
+hdf=potential_hdf_temp_diff[potential_hdf_temp_diff$Rotational.speed..rpm.<1380,]
+hdf
+
+```
+```{r}
+# Assuming your data is loaded into a dataframe named "data"
+
+# Calculate power (torque * rotational speed)
+data$power <- data$Torque..Nm. * data$Rotational.speed..rpm.
+
+# Identify potential PWF based on power thresholds
+print(data[data$power < 3500 | data$power >9000,])
+# Print results
+
+```
+
+```{r}
+# Thresholds for overstrain failure
+osf_threshold <- c(11000, 12000, 13000)  # Thresholds for L, M, H variants
+
+# Combine product variant and thresholds into a single vector
+variant_threshold <- sapply(data$Type, function(x) osf_threshold[match(x, c("L", "M", "H"))])
+
+# Calculate product of tool wear and torque
+data$product_wt <- data$Tool.wear..min.* data$Torque..Nm.
+
+# Identify data points with overstrain failure
+osf <- data$product_wt > variant_threshold
+```
+
+
+```{r}
+sum(osf)
+```
+```{r}
+print(data[data$product_wt >11000 & data$Type=='L',])
+```
+```{r}
+print(data[data$product_wt >12000 & data$Type=='M',])
+```
+```{r}
+print(data[data$product_wt >13000 & data$Type=='H',])
+```
+
+```{r}
+# Group by Product ID and calculate minimum Tool Wear
+min_wear_by_product <- aggregate(data$Tool.wear..min. ~ data$Product.ID, data = data, FUN = min)
+min_wear_by_product
+```
+```{r}
+mean(data$Tool.wear..min.)
+max(data$Tool.wear..min.)
+min(data$Tool.wear..min.)
+```
+```{r}
+twf_rows <- data[data$TWF == 1, ]
+
+# Print results (optional)
+print(twf_rows)
+```
+
+```{r}
+print(data[data$Tool.wear..min. >=200 & data$Tool.wear..min. <=255 & data$TWF == 1,])
+```
+```{r}
+mean_min_wear_twf <- mean(data$Tool.wear..min.[data$TWF == 1])
+mean_min_wear_twf
+```
+```{r}
+threshold = 200.3696
+data_con_twf=data[data$Tool.wear..min. >=threshold,]
+```
+```{r}
+data_con_twf[data_con_twf$TWF==1,]
+```
+```{r}
+# Assuming data is loaded in a dataframe named "data"
+# Define tool wear failure threshold (e.g., 210 minutes)
+wear_threshold <- 210
+
+# Calculate RUL (remaining useful life)
+data$RUL <- wear_threshold - data$Tool.wear..min.
+data
+```
+```{r}
+# Handle categorical features (example - product ID)
+data$Type <- as.numeric(data$Type == "L")
+data$Type <- as.numeric(data$Type == "M")
+data$Type <- as.numeric(data$Type == "H")
+
+set.seed(123)  # Set seed for splitting
+index <- createDataPartition(data$RUL, p = 0.7, list = FALSE)
+train_data <- data[index, ]
+test_data <- data[-index, ]
+```
+```{r}
+train_data
+test_data
+```
+
+```{r}
+selected_cols <- train_data[, c("Air.temperature..K.", "Process.temperature..K.","Rotational.speed..rpm.","Torque..Nm.","TWF","RUL")]
+selected_cols_test <- test_data[, c("Air.temperature..K.", "Process.temperature..K.","Rotational.speed..rpm.","Torque..Nm.","TWF","RUL")]
+```
+
+
+```{r}
+data
+```
+```{r}
+summary(data)
+```
+
+
+```{r}
+survival_data <- (survival::Surv(data$RUL, data$TWF, type = "right"))
+```
+
+
+
+
+```{r}
+model <- (survival::coxph(survival_data ~ data$Air.temperature..K. + data$Process.temperature..K. + data$Rotational.speed..rpm., data = data))
+summary(model)  # View model summary
+```
+
+```{r}
+
+```
+
+
+
+
+
+
+
+
+
